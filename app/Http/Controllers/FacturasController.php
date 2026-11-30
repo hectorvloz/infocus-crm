@@ -634,14 +634,7 @@ class FacturasController extends Controller
         if ($request->boolean('recurrence_enabled')) {
             $day = (int) ($request->input('recurrence_day') ?: date('j'));
             $everyMonths = (int) ($request->input('recurrence_every_months') ?: 1);
-            $data['recurrencia'] = [
-                'enabled' => true,
-                'day_of_month' => max(1, min(31, $day)),
-                'every_months' => max(1, min(12, $everyMonths)),
-                'next_send' => $this->calculateNextRecurringSendDate($day, $everyMonths, $data['fecha'] ?? date('Y-m-d'), $data['vencimiento'] ?? null, $data['items'] ?? []),
-                'lead_days_before' => $this->recurringLeadDaysForItems($data['items'] ?? []),
-                'last_sent_at' => null,
-            ];
+            $data['recurrencia'] = $this->recurrenceFor($data, $day, $everyMonths);
         } else {
             $data['recurrencia'] = null;
         }
@@ -1613,6 +1606,25 @@ class FacturasController extends Controller
 
         $recurrence[$nextKey] = $candidate->format('Y-m-d');
         return $recurrence;
+    }
+
+    /**
+     * Programación recurrente de una factura (la misma que arma el formulario):
+     * cada `everyMonths` meses el día `day`, con el aviso previo de los productos.
+     */
+    public function recurrenceFor(array $invoice, int $day, int $everyMonths = 1): array
+    {
+        $day = max(1, min(31, $day));
+        $everyMonths = max(1, min(12, $everyMonths));
+
+        return [
+            'enabled' => true,
+            'day_of_month' => $day,
+            'every_months' => $everyMonths,
+            'next_send' => $this->calculateNextRecurringSendDate($day, $everyMonths, $invoice['fecha'] ?? date('Y-m-d'), $invoice['vencimiento'] ?? null, $invoice['items'] ?? []),
+            'lead_days_before' => $this->recurringLeadDaysForItems($invoice['items'] ?? []),
+            'last_sent_at' => null,
+        ];
     }
 
     protected function calculateNextRecurringSendDate(int $dayOfMonth, int $everyMonths = 1, ?string $issueDate = null, ?string $dueDate = null, array $items = []): string

@@ -381,6 +381,46 @@ class McpServerTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_invoice_recurrence_can_be_created_changed_and_turned_off(): void
+    {
+        (new FileStore('settings.json'))->create(['id' => 'settings', 'base_currency' => 'COP']);
+        $store = new FileStore('facturas.json');
+        $token = $this->token();
+
+        $res = $this->tool('crear_factura_borrador', [
+            'cliente_id' => 'c1', 'moneda' => 'COP', 'vencimiento' => now()->addDays(15)->toDateString(), 'impuesto' => 0,
+            'items' => [['descripcion' => 'Hosting mensual', 'cantidad' => 1, 'precio' => 90000]],
+            'recurrente' => true, 'dia_recurrencia' => 5, 'cada_meses' => 1,
+        ], $token);
+        $this->assertFalse($res['error'], $res['text']);
+        $this->assertStringContainsString('Recurrente: cada mes, el día 5', $res['text']);
+        $invoice = collect($store->all())->firstWhere('cliente_id', 'c1');
+        $this->assertTrue($invoice['recurrencia']['enabled']);
+        $this->assertSame(5, $invoice['recurrencia']['day_of_month']);
+        $this->assertSame(1, $invoice['recurrencia']['every_months']);
+        $this->assertGreaterThanOrEqual(now()->toDateString(), $invoice['recurrencia']['next_send']);
+        $this->assertSame('05', substr($invoice['recurrencia']['next_send'], 8, 2));
+        Mail::assertNothingSent();
+
+        $anual = $this->tool('configurar_recurrencia_factura', ['factura_id' => $invoice['id'], 'dia' => 20, 'cada_meses' => 12], $token);
+        $this->assertFalse($anual['error'], $anual['text']);
+        $this->assertStringContainsString('cada 12 meses, el día 20', $anual['text']);
+        $this->assertSame(12, $store->find($invoice['id'])['recurrencia']['every_months']);
+
+        // Desde una factura generada por el ciclo se cambia la programación original.
+        $hija = $store->create(['numero' => 'INV-0100', 'cliente_id' => 'c1', 'cliente' => 'Café Laurel', 'estado' => 'Pendiente', 'recurrencia_origen_id' => $invoice['id']]);
+        $off = $this->tool('configurar_recurrencia_factura', ['factura_id' => $hija['id'], 'activar' => false], $token);
+        $this->assertFalse($off['error'], $off['text']);
+        $this->assertFalse($store->find($invoice['id'])['recurrencia']['enabled']);
+        $this->assertArrayNotHasKey('recurrencia', $store->find($hija['id']));
+
+        $sinRec = $store->create(['numero' => 'INV-0101', 'cliente_id' => 'c1', 'cliente' => 'Café Laurel', 'estado' => 'Pagada', 'fecha' => '2026-11-14']);
+        $mensual = $this->tool('configurar_recurrencia_factura', ['factura_id' => $sinRec['id']], $token);
+        $this->assertStringContainsString('cada mes, el día 14', $mensual['text']);
+
+        $this->assertTrue($this->tool('configurar_recurrencia_factura', ['factura_id' => $sinRec['id'], 'activar' => false], $this->token('lectura'))['error']);
+    }
+
     public function test_email_is_not_sent_until_confirmed_and_code_works_once(): void
     {
         $token = $this->token();

@@ -72,6 +72,7 @@ class InfocusServer extends Server
         Tools\CrearLead::class,
         Tools\ActualizarLead::class,
         Tools\CrearFacturaBorrador::class,
+        Tools\ConfigurarRecurrenciaFactura::class,
         Tools\RegistrarGasto::class,
         Tools\CrearTarea::class,
         Tools\CrearContratoBorrador::class,

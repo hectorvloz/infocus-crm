@@ -28,6 +28,9 @@ class CrearFacturaBorrador extends InfocusTool
             ]))->description('Entre 1 y 30 conceptos.')->required(),
             'proyecto_id' => $schema->string()->description('Opcional: proyecto del mismo cliente.'),
             'tasa' => $schema->number()->description('Tasa de cambio a la moneda base. Obligatoria si la moneda no es la base de Infocus.'),
+            'recurrente' => $schema->boolean()->description('true la deja como "Factura recurrente": cada ciclo Infocus genera la factura y la ENVÍA sola al cliente. Confírmalo con Héctor.'),
+            'dia_recurrencia' => $schema->integer()->description('Con recurrente: día del mes del ciclo (1 a 31). Por defecto, el de hoy.'),
+            'cada_meses' => $schema->integer()->description('Con recurrente: cada cuántos meses (1 = mensual, 12 = anual). Por defecto 1.'),
         ];
     }
 
@@ -38,6 +41,7 @@ class CrearFacturaBorrador extends InfocusTool
         $d = $request->validate([
             'cliente_id' => 'required|string', 'moneda' => 'required|string|size:3', 'vencimiento' => 'required|date_format:Y-m-d',
             'impuesto' => 'required|integer|min:0|max:100', 'items' => 'required|array|min:1|max:30', 'proyecto_id' => 'nullable|string', 'tasa' => 'nullable|numeric|gt:0',
+            'recurrente' => 'nullable|boolean', 'dia_recurrencia' => 'nullable|integer|min:1|max:31', 'cada_meses' => 'nullable|integer|min:1|max:12',
         ]);
         try {
             $draft = (new InvoiceDraft())->prepare([
@@ -51,10 +55,16 @@ class CrearFacturaBorrador extends InfocusTool
         $store = $this->store('facturas.json');
         $draft['numero'] = self::nextNumber($store->all());
         $draft['creado_por'] = 'MCP · ' . $ctx->connection;
+        if (!empty($d['recurrente'])) {
+            $draft['recurrencia'] = app(\App\Http\Controllers\FacturasController::class)
+                ->recurrenceFor($draft, (int) ($d['dia_recurrencia'] ?? date('j')), (int) ($d['cada_meses'] ?? 1));
+        }
         $invoice = $store->create($draft);
+        $rec = (array) ($invoice['recurrencia'] ?? []);
 
         return Response::text(sprintf("Borrador creado: %s para %s · total %s · estado: %s (id: %s).\nNo se ha enviado al cliente.",
-            $invoice['numero'], $invoice['cliente'], $this->money($invoice['total'] ?? 0, $invoice['moneda'] ?? null), $invoice['estado'], $invoice['id']));
+            $invoice['numero'], $invoice['cliente'], $this->money($invoice['total'] ?? 0, $invoice['moneda'] ?? null), $invoice['estado'], $invoice['id'])
+            . ($rec ? sprintf("\nRecurrente: %s, el día %d. Próxima generación y envío automático: %s.", $rec['every_months'] === 1 ? 'cada mes' : "cada {$rec['every_months']} meses", $rec['day_of_month'], $rec['next_send']) : ''));
     }
 
     /** Misma numeración que el asistente de IA de Infocus: INV-0001, INV-0002… */
