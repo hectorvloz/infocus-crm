@@ -28,6 +28,7 @@ use App\Http\Controllers\SocialMediaController;
 
 use App\Http\Controllers\SettingsController;
 
+Route::get('/favicon.ico', \App\Http\Controllers\FaviconController::class)->name('favicon');
 Route::get('/uploads/branding/{file}', function (string $file) {
     abort_if(str_contains($file, '/') || str_contains($file, '\\'), 404);
 

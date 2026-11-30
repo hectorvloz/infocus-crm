@@ -4,8 +4,7 @@
   $faviconRelativePath = ltrim((string) $faviconPath, '/');
   $faviconPublicPath = public_path($faviconRelativePath);
   if (!preg_match('/^https?:\/\//i', (string) $faviconPath) && (!is_file($faviconPublicPath) || filesize($faviconPublicPath) <= 0)) {
-      $fallbackPath = $faviconSettings['logo_small'] ?? '/uploads/branding/logo_small_1772480876.png';
-      $faviconPath = $fallbackPath ?: '/uploads/branding/logo_small_1772480876.png';
+      $faviconPath = '/favicon.ico';
       $faviconRelativePath = ltrim((string) $faviconPath, '/');
       $faviconPublicPath = public_path($faviconRelativePath);
   }
